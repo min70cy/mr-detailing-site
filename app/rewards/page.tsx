@@ -1,4 +1,52 @@
+
+"use client";
+
+import { useState, type FormEvent } from "react";
+
 export default function RewardsPage() {
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  async function handleRegister(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    setLoading(true);
+    setMessage("");
+    setSuccess(false);
+
+    try {
+      const response = await fetch("/api/rewards/register", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.error || "Registration failed. Please try again.");
+        return;
+      }
+
+      setSuccess(true);
+      setMessage("Welcome to MR Detailing Rewards!");
+      setFullName("");
+      setPhone("");
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-black text-white flex items-center justify-center px-6 py-16">
       <div className="w-full max-w-md">
@@ -28,7 +76,7 @@ export default function RewardsPage() {
             and unlock exclusive rewards.
           </p>
 
-          <div className="space-y-5">
+          <form onSubmit={handleRegister} className="space-y-5">
 
             <div>
               <label htmlFor="fullName" className="text-sm text-gray-300">
@@ -39,6 +87,10 @@ export default function RewardsPage() {
                 type="text"
                 placeholder="Enter your name"
                 autoComplete="name"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                maxLength={100}
                 className="w-full mt-2 p-4 rounded-xl bg-zinc-900 border border-zinc-700 text-white"
               />
             </div>
@@ -52,23 +104,36 @@ export default function RewardsPage() {
                 type="tel"
                 placeholder="(613) 000-0000"
                 autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                required
+                maxLength={25}
                 className="w-full mt-2 p-4 rounded-xl bg-zinc-900 border border-zinc-700 text-white"
               />
             </div>
 
             <button
-              type="button"
-              disabled
-              className="w-full py-4 rounded-xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-orange-400 opacity-70"
+              type="submit"
+              disabled={loading}
+              className="w-full py-4 rounded-xl font-bold bg-gradient-to-r from-purple-600 via-pink-600 to-orange-400 hover:opacity-90 transition disabled:opacity-50"
             >
-              Join MR Detailing Rewards
+              {loading
+                ? "Creating your membership..."
+                : "Join MR Detailing Rewards"}
             </button>
 
-            <p className="text-center text-xs text-gray-400">
-              Registration coming soon
-            </p>
+            {message && (
+              <p
+                role="status"
+                className={`text-center text-sm ${
+                  success ? "text-green-400" : "text-red-400"
+                }`}
+              >
+                {message}
+              </p>
+            )}
 
-          </div>
+          </form>
         </div>
 
         <div className="grid grid-cols-2 gap-4 mt-6 text-center">
