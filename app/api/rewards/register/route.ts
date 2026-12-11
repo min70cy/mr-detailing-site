@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -5,8 +6,8 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     const fullName =
-      typeof body.full_name === "string"
-        ? body.full_name.trim()
+      typeof body.fullName === "string"
+        ? body.fullName.trim()
         : "";
 
     let phone =
@@ -18,7 +19,11 @@ export async function POST(request: Request) {
       phone = phone.slice(1);
     }
 
-    if (fullName.length < 2 || fullName.length > 100 || phone.length !== 10) {
+    if (
+      fullName.length < 2 ||
+      fullName.length > 100 ||
+      phone.length !== 10
+    ) {
       return NextResponse.json(
         { error: "Please enter a valid name and phone number." },
         { status: 400 }
