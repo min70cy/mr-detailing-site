@@ -160,6 +160,14 @@ export default async function AdminDashboard() {
               Administrator authenticated
             </span>
           </div>
+          <form action="/api/admin/logout" method="POST" className="mt-5">
+  <button
+    type="submit"
+    className="px-5 py-2 rounded-lg border border-red-500/50 text-red-400 hover:bg-red-500/10"
+  >
+    Sign Out
+  </button>
+</form>
         </header>
 
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
