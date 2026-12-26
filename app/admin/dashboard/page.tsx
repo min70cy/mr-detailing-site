@@ -4,6 +4,13 @@ import CustomerList from "./CustomerList";
 
 export const dynamic = "force-dynamic";
 
+type RewardsStats = {
+  total_members: number;
+  points_issued: number;
+  rewards_redeemed: number;
+  new_members: number;
+};
+
 async function verifyAdmin() {
   const cookieStore = await cookies();
   const token = cookieStore.get("mr_admin_session")?.value;
@@ -42,24 +49,89 @@ async function verifyAdmin() {
   return user;
 }
 
+async function getRewardsStats(): Promise<RewardsStats | null> {
+  try {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!url || !key) return null;
+
+    const headers: Record<string, string> = {
+      apikey: key,
+      "Content-Type": "application/json",
+    };
+
+    if (key.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${key}`;
+    }
+
+    const response = await fetch(
+      `${url}/rest/v1/rpc/get_rewards_stats`,
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({}),
+        cache: "no-store",
+        redirect: "error",
+      }
+    );
+
+    if (!response.ok) return null;
+
+    const result = await response.json();
+
+    if (!Array.isArray(result) || !result[0]) {
+      return null;
+    }
+
+    const row = result[0];
+
+    const stats = {
+      total_members: Number(row.total_members),
+      points_issued: Number(row.points_issued),
+      rewards_redeemed: Number(row.rewards_redeemed),
+      new_members: Number(row.new_members),
+    };
+
+    if (
+      !Object.values(stats).every(
+        (value) => Number.isSafeInteger(value) && value >= 0
+      )
+    ) {
+      return null;
+    }
+
+    return stats;
+
+  } catch {
+    return null;
+  }
+}
+
 export default async function AdminDashboard() {
   await verifyAdmin();
+
+  const rewardsStats = await getRewardsStats();
 
   const stats = [
     {
       title: "Total Members",
+      value: rewardsStats?.total_members,
       color: "text-purple-400",
     },
     {
       title: "Points Issued",
+      value: rewardsStats?.points_issued,
       color: "text-pink-400",
     },
     {
       title: "Rewards Redeemed",
+      value: rewardsStats?.rewards_redeemed,
       color: "text-orange-400",
     },
     {
-      title: "New Members",
+      title: "New Members (30 Days)",
+      value: rewardsStats?.new_members,
       color: "text-emerald-400",
     },
   ];
@@ -101,11 +173,19 @@ export default async function AdminDashboard() {
               </p>
 
               <p className={`text-3xl font-bold mt-3 ${stat.color}`}>
-                —
+                {stat.value !== undefined
+                  ? stat.value.toLocaleString()
+                  : "—"}
               </p>
             </div>
           ))}
         </section>
+
+        {!rewardsStats && (
+          <p className="text-amber-400 text-sm mb-6">
+            Statistics temporarily unavailable.
+          </p>
+        )}
 
         <CustomerList />
 
