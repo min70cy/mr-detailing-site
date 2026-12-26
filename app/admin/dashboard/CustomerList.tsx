@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Customer = {
   id: string;
@@ -18,15 +18,34 @@ type CustomerResult = {
   limit: number;
 };
 
+type PointType = "earn" | "adjustment" | "redemption";
+
+type Transaction = {
+  customerId: string;
+  requestId: string;
+  type: PointType;
+  pointsChange: number;
+  description: string;
+};
+
 export default function CustomerList() {
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState({
-    search: "",
-    page: 1,
-  });
-
+  const [query, setQuery] = useState({ search: "", page: 1 });
   const [data, setData] = useState<CustomerResult | null>(null);
   const [error, setError] = useState("");
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<Transaction | null>(null);
+
+  const [message, setMessage] = useState<{
+    text: string;
+    success: boolean;
+  } | null>(null);
+
+  const requestLock = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,9 +73,7 @@ export default function CustomerList() {
         const result = await response.json();
 
         if (!response.ok) {
-          throw new Error(
-            result.error || "Unable to load customers."
-          );
+          throw new Error(result.error || "Unable to load customers.");
         }
 
         if (!controller.signal.aborted) {
@@ -79,8 +96,12 @@ export default function CustomerList() {
   }, [query]);
 
   function loadPage(searchValue: string, page: number) {
+    if (pending || requestLock.current) return;
+
     setData(null);
     setError("");
+    setSelectedId(null);
+    setMessage(null);
     setQuery({ search: searchValue, page });
   }
 
@@ -96,6 +117,161 @@ export default function CustomerList() {
     loadPage(value, 1);
   }
 
+  async function submitTransaction(transaction: Transaction) {
+    if (requestLock.current) return;
+
+    requestLock.current = true;
+    setSaving(true);
+    setPending(transaction);
+    setMessage(null);
+
+    try {
+      const response = await fetch("/api/admin/points", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(transaction),
+        cache: "no-store",
+      });
+
+      const result = await response.json();
+
+      if (
+        response.ok &&
+        result.success &&
+        Number.isSafeInteger(result.points) &&
+        result.points >= 0
+      ) {
+        setData((previous) =>
+          previous
+            ? {
+                ...previous,
+                customers: previous.customers.map((customer) =>
+                  customer.id === transaction.customerId
+                    ? { ...customer, points: result.points }
+                    : customer
+                ),
+              }
+            : previous
+        );
+
+        setPending(null);
+        setAmount("");
+        setReason("");
+
+        setMessage({
+          text: "Points updated successfully!",
+          success: true,
+        });
+
+        return;
+      }
+
+      if ([400, 403, 404, 409].includes(response.status)) {
+        setPending(null);
+
+        setMessage({
+          text: result.error || "Transaction rejected.",
+          success: false,
+        });
+
+        return;
+      }
+
+      if (response.status === 401) {
+        setMessage({
+          text: "Session expired. Sign in again in another tab, then retry here.",
+          success: false,
+        });
+
+        return;
+      }
+
+      setMessage({
+        text: "Transaction result could not be confirmed. Retry the same request.",
+        success: false,
+      });
+
+    } catch {
+      setMessage({
+        text: "Connection interrupted. Retry the same request without leaving this page.",
+        success: false,
+      });
+    } finally {
+      requestLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  function beginTransaction(
+    customer: Customer,
+    type: PointType,
+    deduct = false
+  ) {
+    if (requestLock.current || pending) return;
+
+    let pointsChange: number;
+    let description: string;
+
+    if (type === "redemption") {
+      pointsChange = -500;
+      description = "Redeemed $25 detailing reward";
+    } else {
+      const value = Number(amount);
+
+      if (
+        !Number.isSafeInteger(value) ||
+        value <= 0 ||
+        value > 100000
+      ) {
+        setMessage({
+          text: "Enter a valid number of points.",
+          success: false,
+        });
+        return;
+      }
+
+      pointsChange = deduct ? -value : value;
+      description = reason.trim();
+
+      if (!description) {
+        setMessage({
+          text: "Please enter a reason for this transaction.",
+          success: false,
+        });
+        return;
+      }
+    }
+
+    if (customer.points + pointsChange < 0) {
+      setMessage({
+        text: "Customer has insufficient points.",
+        success: false,
+      });
+      return;
+    }
+
+    const action =
+      type === "redemption"
+        ? "Redeem 500 points for a $25 reward"
+        : `${pointsChange > 0 ? "Add" : "Deduct"} ${Math.abs(pointsChange)} points`;
+
+    if (!window.confirm(`${action} for ${customer.full_name}?`)) {
+      return;
+    }
+
+    void submitTransaction({
+      customerId: customer.id,
+      requestId: crypto.randomUUID(),
+      type,
+      pointsChange,
+      description,
+    });
+  }
+
+  const locked = saving || pending !== null;
+
   const hasNextPage =
     data !== null &&
     (data.total !== null
@@ -110,7 +286,7 @@ export default function CustomerList() {
       </h2>
 
       <p className="text-zinc-400 text-sm mb-6">
-        View and search your registered rewards members.
+        Manage members, loyalty points and rewards.
       </p>
 
       <form
@@ -121,6 +297,7 @@ export default function CustomerList() {
           type="search"
           aria-label="Search customers"
           value={search}
+          disabled={locked}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name, phone or member ID"
           maxLength={80}
@@ -129,18 +306,20 @@ export default function CustomerList() {
 
         <button
           type="submit"
-          className="px-6 py-3 font-bold rounded-xl bg-gradient-to-r from-purple-600 to-pink-600"
+          disabled={locked}
+          className="px-6 py-3 font-bold rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 disabled:opacity-40"
         >
           Search
         </button>
 
         <button
           type="button"
+          disabled={locked}
           onClick={() => {
             setSearch("");
             loadPage("", 1);
           }}
-          className="px-5 py-3 rounded-xl border border-zinc-700"
+          className="px-5 py-3 rounded-xl border border-zinc-700 disabled:opacity-40"
         >
           Clear
         </button>
@@ -172,6 +351,7 @@ export default function CustomerList() {
           )}
 
           <div className="space-y-3">
+
             {data.customers.map((customer) => (
               <div
                 key={customer.id}
@@ -212,13 +392,138 @@ export default function CustomerList() {
                   </div>
 
                 </div>
+
+                <button
+                  disabled={locked}
+                  onClick={() => {
+                    setSelectedId(
+                      selectedId === customer.id ? null : customer.id
+                    );
+                    setAmount("");
+                    setReason("");
+                    setMessage(null);
+                  }}
+                  className="mt-5 px-4 py-2 rounded-lg border border-purple-500 text-purple-400 disabled:opacity-40"
+                >
+                  {selectedId === customer.id
+                    ? "Close"
+                    : "Manage Points"}
+                </button>
+
+                {selectedId === customer.id && (
+                  <div className="mt-5 pt-5 border-t border-zinc-700 space-y-4">
+
+                    <label className="block text-sm text-zinc-300">
+                      Points
+                      <input
+                        type="number"
+                        min="1"
+                        max="100000"
+                        step="1"
+                        value={amount}
+                        disabled={locked}
+                        onChange={(e) => setAmount(e.target.value)}
+                        placeholder="Enter points"
+                        className="block w-full mt-2 bg-black border border-zinc-700 rounded-lg p-3"
+                      />
+                    </label>
+
+                    <label className="block text-sm text-zinc-300">
+                      Transaction reason
+                      <input
+                        type="text"
+                        value={reason}
+                        disabled={locked}
+                        onChange={(e) => setReason(e.target.value)}
+                        maxLength={200}
+                        placeholder="Example: Gold detailing package"
+                        className="block w-full mt-2 bg-black border border-zinc-700 rounded-lg p-3"
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                      <button
+                        disabled={locked}
+                        onClick={() =>
+                          beginTransaction(customer, "earn")
+                        }
+                        className="bg-emerald-600 hover:bg-emerald-700 rounded-lg p-3 font-bold disabled:opacity-40"
+                      >
+                        + Add Points
+                      </button>
+
+                      <button
+                        disabled={locked}
+                        onClick={() =>
+                          beginTransaction(customer, "adjustment", true)
+                        }
+                        className="bg-red-600 hover:bg-red-700 rounded-lg p-3 font-bold disabled:opacity-40"
+                      >
+                        − Deduct Points
+                      </button>
+
+                    </div>
+
+                    <button
+                      disabled={locked || customer.points < 500}
+                      onClick={() =>
+                        beginTransaction(customer, "redemption")
+                      }
+                      className="w-full bg-gradient-to-r from-purple-600 to-pink-600 rounded-lg p-3 font-bold disabled:opacity-40"
+                    >
+                      Redeem $25 Reward — 500 Points
+                    </button>
+
+                    {saving && (
+                      <p role="status" className="text-zinc-400 text-sm">
+                        Updating points...
+                      </p>
+                    )}
+
+                    {message && (
+                      <p
+                        role="status"
+                        className={`text-sm ${
+                          message.success
+                            ? "text-emerald-400"
+                            : "text-red-400"
+                        }`}
+                      >
+                        {message.text}
+                      </p>
+                    )}
+
+                    {pending && !saving && (
+                      <div className="space-y-3">
+                        <button
+                          onClick={() => submitTransaction(pending)}
+                          className="w-full rounded-lg bg-orange-600 p-3 font-bold"
+                        >
+                          Retry Same Transaction
+                        </button>
+
+                        <a
+                          href="/admin/login"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block text-sm text-pink-400"
+                        >
+                          Sign in again if your session expired
+                        </a>
+                      </div>
+                    )}
+
+                  </div>
+                )}
               </div>
             ))}
           </div>
 
           <div className="flex justify-between items-center mt-6 gap-3">
+
             <button
-              disabled={query.page === 1}
+              disabled={locked || query.page === 1}
               onClick={() =>
                 loadPage(query.search, query.page - 1)
               }
@@ -232,7 +537,7 @@ export default function CustomerList() {
             </p>
 
             <button
-              disabled={!hasNextPage}
+              disabled={locked || !hasNextPage}
               onClick={() =>
                 loadPage(query.search, query.page + 1)
               }
@@ -240,6 +545,7 @@ export default function CustomerList() {
             >
               Next
             </button>
+
           </div>
         </>
       )}
