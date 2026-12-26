@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import TransactionHistory from "./TransactionHistory";
 type Customer = {
   id: string;
   member_number: number;
@@ -410,7 +411,11 @@ router.refresh();
                     ? "Close"
                     : "Manage Points"}
                 </button>
-
+<TransactionHistory
+  customerId={customer.id}
+  points={customer.points}
+  disabled={locked}
+/>
                 {selectedId === customer.id && (
                   <div className="mt-5 pt-5 border-t border-zinc-700 space-y-4">
 
