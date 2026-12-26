@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import CustomerList from "./CustomerList";
 
 export const dynamic = "force-dynamic";
 
@@ -106,32 +107,7 @@ export default async function AdminDashboard() {
           ))}
         </section>
 
-        <section className="bg-zinc-950 border border-zinc-800 rounded-2xl p-6">
-          <h2 className="text-xl font-bold mb-2">
-            Customer Management
-          </h2>
-
-          <p className="text-zinc-400 text-sm mb-6">
-            Manage your members, loyalty points and rewards.
-          </p>
-
-          <input
-            type="search"
-            placeholder="Search by name, phone or member ID"
-            disabled
-            className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-4 py-4 text-white placeholder-zinc-500 cursor-not-allowed"
-          />
-
-          <div className="text-center py-16">
-            <p className="text-zinc-300 font-medium">
-              Customer management coming next
-            </p>
-
-            <p className="text-zinc-500 text-sm mt-2">
-              Your administrator session has been verified.
-            </p>
-          </div>
-        </section>
+        <CustomerList />
 
         <footer className="text-center mt-10">
           <p className="text-emerald-400 text-sm">
