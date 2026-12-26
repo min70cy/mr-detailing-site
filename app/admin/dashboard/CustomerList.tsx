@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import TransactionHistory from "./TransactionHistory";
+import CardControls from "./CardControls";
 type Customer = {
   id: string;
   member_number: number;
@@ -414,6 +415,11 @@ router.refresh();
 <TransactionHistory
   customerId={customer.id}
   points={customer.points}
+  disabled={locked}
+/>
+                <CardControls
+  customerId={customer.id}
+  customerName={customer.full_name}
   disabled={locked}
 />
                 {selectedId === customer.id && (
