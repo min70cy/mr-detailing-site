@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-
+import { useRouter } from "next/navigation";
 type Customer = {
   id: string;
   member_number: number;
@@ -29,6 +29,7 @@ type Transaction = {
 };
 
 export default function CustomerList() {
+    const router = useRouter();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState({ search: "", page: 1 });
   const [data, setData] = useState<CustomerResult | null>(null);
@@ -164,7 +165,7 @@ export default function CustomerList() {
           text: "Points updated successfully!",
           success: true,
         });
-
+router.refresh();
         return;
       }
 
